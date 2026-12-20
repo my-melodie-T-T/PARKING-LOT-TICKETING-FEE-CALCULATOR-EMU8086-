@@ -1,0 +1,12 @@
+# emu8086 build and temp files
+*.com
+*.exe
+*.bin
+*.list
+*.symbol
+*.bak
+*.tmp
+
+# OS clutter
+.DS_Store
+Thumbs.db
