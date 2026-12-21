@@ -63,6 +63,7 @@ SURCHARGE   EQU 150
     MSG_INVALID DB 0Dh,0Ah,'[ERR] Invalid choice. Please enter 1 to 6.',0Dh,0Ah,'$'
     MSG_SOON    DB 0Dh,0Ah,'[INFO] This feature is not built yet.',0Dh,0Ah,'$'
     MSG_BYE     DB 0Dh,0Ah,'Thank you for using the system. Goodbye!',0Dh,0Ah,'$'
+    MSG_NEWLINE DB 0Dh,0Ah,'$'
 
 .CODE
     MAIN PROC
@@ -113,5 +114,59 @@ SURCHARGE   EQU 150
         MOV AX, 4C00h         ; terminate program and return 0 
         INT 21h
     MAIN ENDP
+    ;----------------------------------------------------------
+    ; PRINT_STR - print the '$'
+    ;----------------------------------------------------------
+    PRINT_STR PROC
+        PUSH AX                 ; save AX 
+        MOV  AH, 09h            ; print string until '$'
+        INT  21h
+        POP  AX                 ; restore AX for the caller
+        RET
+    PRINT_STR ENDP
+
+    ;----------------------------------------------------------
+    ; PRINT_NEWLINE - move the cursor to the start of the next line
+    ;----------------------------------------------------------
+    PRINT_NEWLINE PROC
+        PUSH DX                 ; save DX 
+        LEA  DX, MSG_NEWLINE
+        CALL PRINT_STR
+        POP  DX
+        RET
+    PRINT_NEWLINE ENDP
+
+    ;----------------------------------------------------------
+    ; PRINT_NUM - print AX as an unsigned decimal number (0-65535)
+    ; Method: We will use division and stack. First, divide by 10 again and again, 
+    ; each remainder is one digit. Digits come out backwards, so we will use stack to PUSH them, 
+    ; then POP in order to print them in the right order.
+    ;----------------------------------------------------------
+    PRINT_NUM PROC
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        MOV  BX, 10             ; BX = divisor
+        XOR  CX, CX             ; CX = digit counter = 0
+    PN_DIVIDE:
+        XOR  DX, DX             ; clear DX: DIV divides DX:AX
+        DIV  BX                 ; AX = AX / 10, DX = remainder (0-9)
+        PUSH DX                 ; save the digit on the stack
+        INC  CX                 ; one more digit
+        CMP  AX, 0
+        JNE  PN_DIVIDE          ; keep going until AX = 0
+    PN_PRINT:
+        POP  DX                 ; take the digits back, first digit first (reversed order)
+        ADD  DL, '0'            ; number 0-9 -> character '0'-'9'
+        MOV  AH, 02h            ; print the character in DL
+        INT  21h
+        LOOP PN_PRINT           ; CX = CX - 1, repeat while CX != 0
+        POP  DX
+        POP  CX
+        POP  BX
+        POP  AX
+        RET
+    PRINT_NUM ENDP
 
     END MAIN
