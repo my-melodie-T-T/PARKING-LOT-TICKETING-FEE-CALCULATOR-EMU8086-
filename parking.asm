@@ -81,7 +81,6 @@ SURCHARGE   EQU 150
     PR_EXIT      DB 'Enter Exit Hour (0-23): $'
     MSG_NOCARS   DB '[ERR] No vehicles are currently parked.',0Dh,0Ah,'$'
     MSG_NOTFOUND DB '[ERR] Active Ticket ID not found.',0Dh,0Ah,'$'
-    ; MSG_FEE      DB 'TOTAL FEE DUE: $'
     MSG_DONE1    DB '[OK] Checkout complete. Slot $'
     MSG_DONE2    DB ' is now VACANT.',0Dh,0Ah,'$'
 
@@ -119,7 +118,7 @@ SURCHARGE   EQU 150
     S_TIMES     DB ' hrs x $'
     S_GAP       DB '   ($'
 
-    MAP_HEAD    DB '========================================================',0Dh,0Ah
+    MAP_HEAD    DB 0Dh,0Ah,'========================================================',0Dh,0Ah
                 DB '                LIVE PARKING LOT SLOT MAP',0Dh,0Ah
                 DB '========================================================',0Dh,0Ah
                 DB 'SLOT  STATUS      TICKET  PLATE         TYPE   ENTRY',0Dh,0Ah
@@ -135,7 +134,7 @@ SURCHARGE   EQU 150
     SR_ENTRY    DB 'Entry Time        : $'
     SR_STATUS   DB 'Status            : OCCUPIED (not checked out)',0Dh,0Ah,'$'
 
-    SM_HEAD     DB '========================================================',0Dh,0Ah
+    SM_HEAD     DB 0Dh,0Ah,'========================================================',0Dh,0Ah
                 DB '              DAILY PARKING SUMMARY REPORT',0Dh,0Ah
                 DB '========================================================',0Dh,0Ah,'$'
     SM_OCC      DB 'Current Lot Occupancy       : $'
