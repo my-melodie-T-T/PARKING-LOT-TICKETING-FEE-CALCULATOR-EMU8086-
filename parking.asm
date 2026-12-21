@@ -70,6 +70,15 @@ SURCHARGE   EQU 150
     MSG_DOT_NL  DB '.',0Dh,0Ah,'$'
     PR_ENTRY    DB 'Enter Entry Hour (0-23): $'
 
+    PR_TICKET   DB 'Enter Ticket ID (1001-9999): $'
+    PR_PLATE    DB 'Enter Plate Number (Max 11 chars): $'
+    PR_TYPE     DB 'Select Vehicle Type [1-Moto, 2-Sedan, 3-SUV]: $'
+    MSG_FULL    DB '[ERR] Parking lot is full (10/10 slots occupied).',0Dh,0Ah,'$'
+    MSG_DUP     DB '[ERR] Ticket ID is already parked. Use another ID.',0Dh,0Ah,'$'
+    MSG_NOPLATE DB '[ERR] Plate number cannot be empty.',0Dh,0Ah,'$'
+    MSG_ISSUED1 DB '[OK] Ticket $'
+    MSG_ISSUED2 DB ' issued. Assigned to Slot $'
+
 .CODE
     MAIN PROC
         MOV AX, @DATA           ; AX = address of the data segment
@@ -83,6 +92,7 @@ SURCHARGE   EQU 150
 
         MOV AH, 01h             ; read one key -> AL
         INT 21h
+        CALL PRINT_NEWLINE      ; AL is kept (PRINT_STR saves AX)
 
         CMP AL, '1'             ; compare the key with each choice
         JE  OPT_ENTRY
@@ -102,7 +112,9 @@ SURCHARGE   EQU 150
         INT 21h
         JMP MENU_LOOP           ; loop the menu again
 
-    OPT_ENTRY:                  ; temporary: options 1-5 all land here
+    OPT_ENTRY:                  
+        CALL LOG_ENTRY           ; call the entry logging procedure
+        JMP MENU_LOOP
     OPT_CHECKOUT:               ; until we build each feature
     OPT_MAP:
     OPT_SEARCH:
@@ -369,5 +381,109 @@ SURCHARGE   EQU 150
         POP  AX
         RET
     GET_PLATE_PTR ENDP
+
+    ;----------------------------------------------------------
+    ; LOG_ENTRY - issue a ticket and park a vehicle
+    ;----------------------------------------------------------
+    LOG_ENTRY PROC
+        CMP  BYTE PTR OCCUPIED_SLOTS, MAX_SLOTS
+        JB   LE_ASK_ID          ; still has space
+        LEA  DX, MSG_FULL
+        CALL PRINT_STR
+        RET
+
+    LE_ASK_ID:
+        LEA  DX, PR_TICKET
+        MOV  BX, 1001
+        MOV  CX, 9999
+        CALL READ_RANGE         ; AX = ticket ID
+        MOV  CUR_TICKET, AX
+        CALL FIND_TICKET
+        JC   LE_ASK_PLATE       ; not found = ID is free to use
+        LEA  DX, MSG_DUP
+        CALL PRINT_STR
+        JMP  LE_ASK_ID
+
+    LE_ASK_PLATE:
+        LEA  DX, PR_PLATE
+        CALL PRINT_STR
+        LEA  DX, IN_BUF
+        MOV  AH, 0Ah            ; DOS buffered input (reads a whole line)
+        INT  21h
+        CALL PRINT_NEWLINE
+        CMP  BYTE PTR IN_BUF+1, 0
+        JNE  LE_ASK_TYPE        ; at least 1 character typed
+        LEA  DX, MSG_NOPLATE
+        CALL PRINT_STR
+        JMP  LE_ASK_PLATE
+
+    LE_ASK_TYPE:
+        LEA  DX, PR_TYPE
+        MOV  BX, 1
+        MOV  CX, 3
+        CALL READ_RANGE
+        MOV  CUR_TYPE, AL
+
+        LEA  DX, PR_ENTRY
+        MOV  BX, 0
+        MOV  CX, 23
+        CALL READ_RANGE
+        MOV  CUR_ENTRY, AL
+
+        ; save the record in the first empty slot
+        CALL FIND_EMPTY         ; BX = slot index, SI = BX * 2
+        MOV  AX, CUR_TICKET
+        MOV  TICKET_IDS[SI], AX
+        MOV  AL, CUR_TYPE
+        MOV  VEH_TYPE[BX], AL
+        MOV  AL, CUR_ENTRY
+        MOV  ENTRY_HOUR[BX], AL
+
+        ; copy the typed plate into the slot
+        CALL GET_PLATE_PTR      ; DI = where to copy to
+        LEA  SI, IN_BUF+2       ; SI = the typed characters
+        MOV  CL, IN_BUF+1
+        XOR  CH, CH             ; CX = how many characters
+        CLD
+        REP  MOVSB              ; copy CX bytes from DS:SI to ES:DI
+        MOV  BYTE PTR [DI], '$' ; end the plate string
+
+        ; update the counters
+        INC  BYTE PTR OCCUPIED_SLOTS
+        INC  TOTAL_SERVED
+        CMP  CUR_TYPE, 1
+        JNE  LE_NOT_MOTO
+        INC  COUNT_MOTO
+        JMP  LE_MASK
+
+    LE_NOT_MOTO:
+        CMP  CUR_TYPE, 2
+        JNE  LE_SUV
+        INC  COUNT_SEDAN
+        JMP  LE_MASK
+        
+    LE_SUV:
+        INC  COUNT_SUV
+
+    LE_MASK:
+        MOV  CX, BX
+        MOV  AX, 1
+        SHL  AX, CL             ; AX = 1 shifted to the slot's bit
+        OR   SLOT_MASK, AX      ; mark that bit as occupied
+
+        ; "[OK] Ticket 4001 issued. Assigned to Slot 1."
+        LEA  DX, MSG_ISSUED1
+        CALL PRINT_STR
+        MOV  AX, CUR_TICKET
+        CALL PRINT_NUM
+        LEA  DX, MSG_ISSUED2
+        CALL PRINT_STR
+        MOV  AX, BX
+        INC  AX                 ; slot number = index + 1
+        CALL PRINT_NUM
+        LEA  DX, MSG_DOT_NL
+        CALL PRINT_STR
+        RET
+    LOG_ENTRY ENDP
 
     END MAIN
