@@ -308,4 +308,66 @@ SURCHARGE   EQU 150
         JMP  RR_ASK             ; and ask again
     READ_RANGE ENDP
 
+    ;----------------------------------------------------------
+    ; FIND_TICKET - look for a ticket ID in TICKET_IDS
+    ; In : AX = ticket ID
+    ; Out: CF = 0 found -> BX = slot index (0-9), SI = BX * 2
+    ;      CF = 1 not found
+    ;----------------------------------------------------------
+    FIND_TICKET PROC
+        XOR  BX, BX             ; start at slot 0
+    FT_LOOP:
+        MOV  SI, BX
+        SHL  SI, 1              ; SI = BX * 2 (each ID is a word)
+        CMP  TICKET_IDS[SI], AX
+        JE   FT_FOUND
+        INC  BX
+        CMP  BX, MAX_SLOTS
+        JB   FT_LOOP            ; keep going until slot 9
+        STC                     ; not found
+        RET
+    FT_FOUND:
+        CLC                     ; found
+        RET
+    FIND_TICKET ENDP
+
+    ;----------------------------------------------------------
+    ; FIND_EMPTY - find the first vacant slot (ticket ID = 0)
+    ; Out: CF = 0 found -> BX = slot index, SI = BX * 2
+    ;      CF = 1 lot is full
+    ;----------------------------------------------------------
+    FIND_EMPTY PROC
+        XOR  BX, BX
+    FE_LOOP:
+        MOV  SI, BX
+        SHL  SI, 1
+        CMP  WORD PTR TICKET_IDS[SI], 0
+        JE   FE_FOUND
+        INC  BX
+        CMP  BX, MAX_SLOTS
+        JB   FE_LOOP
+        STC
+        RET
+    FE_FOUND:
+        CLC
+        RET
+    FIND_EMPTY ENDP
+
+    ;----------------------------------------------------------
+    ; GET_PLATE_PTR - DI = address of slot BX's plate
+    ; Formula: DI = PLATE_STRS + BX * 12
+    ;----------------------------------------------------------
+    GET_PLATE_PTR PROC
+        PUSH AX
+        PUSH DX
+        MOV  AL, BL
+        MOV  DL, PLATE_LEN
+        MUL  DL                 ; AX = BX * 12
+        LEA  DI, PLATE_STRS
+        ADD  DI, AX
+        POP  DX
+        POP  AX
+        RET
+    GET_PLATE_PTR ENDP
+
     END MAIN
