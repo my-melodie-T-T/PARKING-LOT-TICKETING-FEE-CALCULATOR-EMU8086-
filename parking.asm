@@ -61,7 +61,6 @@ SURCHARGE   EQU 150
                 DB 'Enter Choice: $'
 
     MSG_INVALID DB 0Dh,0Ah,'[ERR] Invalid choice. Please enter 1 to 6.',0Dh,0Ah,'$'
-    MSG_SOON    DB 0Dh,0Ah,'[INFO] This feature is not built yet.',0Dh,0Ah,'$'
     MSG_BYE     DB 0Dh,0Ah,'Thank you for using the system. Goodbye!',0Dh,0Ah,'$'
     MSG_NEWLINE DB 0Dh,0Ah,'$'
 
@@ -130,6 +129,25 @@ SURCHARGE   EQU 150
     MAP_OCC     DB '[OCCUPIED]  $'
     MAP_VAC     DB '[VACANT]    ----    -----------   -----  -----',0Dh,0Ah,'$'
 
+    SR_FOUND1   DB '[FOUND] Ticket $'
+    SR_FOUND2   DB ' is currently parked.',0Dh,0Ah,'$'
+    SR_SLOT     DB 'Slot Number       : $'
+    SR_ENTRY    DB 'Entry Time        : $'
+    SR_STATUS   DB 'Status            : OCCUPIED (not checked out)',0Dh,0Ah,'$'
+
+    SM_HEAD     DB '========================================================',0Dh,0Ah
+                DB '              DAILY PARKING SUMMARY REPORT',0Dh,0Ah
+                DB '========================================================',0Dh,0Ah,'$'
+    SM_OCC      DB 'Current Lot Occupancy       : $'
+    SM_OCC2     DB ' / 10 Slots Occupied',0Dh,0Ah,'$'
+    SM_SERVED   DB 'Total Vehicles Served Today : $'
+    SM_MOTO     DB '  - Motorcycles             : $'
+    SM_SEDAN    DB '  - Sedans / Cars           : $'
+    SM_SUV      DB '  - SUVs / Vans             : $'
+    SM_SEP      DB '--------------------------------------------------------',0Dh,0Ah,'$'
+    SM_REV      DB 'TOTAL DAILY REVENUE         : $'
+    SM_END      DB '========================================================',0Dh,0Ah,'$'
+
 
 .CODE
     MAIN PROC
@@ -174,11 +192,11 @@ SURCHARGE   EQU 150
         CALL VIEW_MAP
         JMP  MENU_LOOP
     OPT_SEARCH:
+        CALL SEARCH_VEHICLE
+        JMP  MENU_LOOP
     OPT_SUMMARY:
-        LEA DX, MSG_SOON
-        MOV AH, 09h
-        INT 21h
-        JMP MENU_LOOP
+        CALL VIEW_SUMMARY
+        JMP  MENU_LOOP
 
     OPT_EXIT:
         LEA DX, MSG_BYE
@@ -946,5 +964,109 @@ SURCHARGE   EQU 150
         CALL PRINT_STR
         RET
     VIEW_MAP ENDP
+    
+    ;----------------------------------------------------------
+    ; SEARCH_VEHICLE - show a parked vehicle without checking it out
+    ;----------------------------------------------------------
+    SEARCH_VEHICLE PROC
+        LEA  DX, PR_TICKET
+        MOV  BX, 1001
+        MOV  CX, 9999
+        CALL READ_RANGE         ; AX = ticket ID
+        PUSH AX                 ; keep the ID to print later
+        CALL FIND_TICKET        ; BX = slot if found
+        POP  AX                 ; POP doesn't change CF
+        JNC  SV_FOUND
+        LEA  DX, MSG_NOTFOUND
+        CALL PRINT_STR
+        RET
+
+    SV_FOUND:
+        LEA  DX, SR_FOUND1
+        CALL PRINT_STR
+        CALL PRINT_NUM          ; the ticket ID
+        LEA  DX, SR_FOUND2
+        CALL PRINT_STR
+
+        LEA  DX, SR_SLOT
+        CALL PRINT_STR
+        MOV  AX, BX
+        INC  AX                 ; slot number = index + 1
+        CALL PRINT_NUM
+        CALL PRINT_NEWLINE
+
+        LEA  DX, RC_PLATE
+        CALL PRINT_STR
+        CALL GET_PLATE_PTR
+        CALL PRINT_PLATE
+        CALL PRINT_NEWLINE
+
+        LEA  DX, RC_TYPE
+        CALL PRINT_STR
+        MOV  AL, VEH_TYPE[BX]
+        CALL PRINT_TYPE
+        CALL PRINT_NEWLINE
+
+        LEA  DX, SR_ENTRY
+        CALL PRINT_STR
+        MOV  AL, ENTRY_HOUR[BX]
+        CALL PRINT_HOUR
+        CALL PRINT_NEWLINE
+
+        LEA  DX, SR_STATUS
+        CALL PRINT_STR
+        RET
+    SEARCH_VEHICLE ENDP
+
+    ;----------------------------------------------------------
+    ; VIEW_SUMMARY - occupancy, vehicles served, per type, revenue
+    ;----------------------------------------------------------
+    VIEW_SUMMARY PROC
+        LEA  DX, SM_HEAD
+        CALL PRINT_STR
+
+        LEA  DX, SM_OCC
+        CALL PRINT_STR
+        MOV  AL, OCCUPIED_SLOTS
+        XOR  AH, AH             ; OCCUPIED_SLOTS is a byte -> make AX
+        CALL PRINT_NUM
+        LEA  DX, SM_OCC2
+        CALL PRINT_STR
+
+        LEA  DX, SM_SERVED
+        CALL PRINT_STR
+        MOV  AX, TOTAL_SERVED
+        CALL PRINT_NUM
+        CALL PRINT_NEWLINE
+
+        LEA  DX, SM_MOTO
+        CALL PRINT_STR
+        MOV  AX, COUNT_MOTO
+        CALL PRINT_NUM
+        CALL PRINT_NEWLINE
+
+        LEA  DX, SM_SEDAN
+        CALL PRINT_STR
+        MOV  AX, COUNT_SEDAN
+        CALL PRINT_NUM
+        CALL PRINT_NEWLINE
+
+        LEA  DX, SM_SUV
+        CALL PRINT_STR
+        MOV  AX, COUNT_SUV
+        CALL PRINT_NUM
+        CALL PRINT_NEWLINE
+
+        LEA  DX, SM_SEP
+        CALL PRINT_STR
+        LEA  DX, SM_REV
+        CALL PRINT_STR
+        MOV  AX, TOTAL_REVENUE
+        CALL PRINT_NUM
+        CALL PRINT_NEWLINE
+        LEA  DX, SM_END
+        CALL PRINT_STR
+        RET
+    VIEW_SUMMARY ENDP
 
     END MAIN
