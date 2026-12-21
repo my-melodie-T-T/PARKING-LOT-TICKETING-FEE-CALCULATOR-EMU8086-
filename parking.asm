@@ -79,6 +79,13 @@ SURCHARGE   EQU 150
     MSG_ISSUED1 DB '[OK] Ticket $'
     MSG_ISSUED2 DB ' issued. Assigned to Slot $'
 
+    PR_EXIT      DB 'Enter Exit Hour (0-23): $'
+    MSG_NOCARS   DB '[ERR] No vehicles are currently parked.',0Dh,0Ah,'$'
+    MSG_NOTFOUND DB '[ERR] Active Ticket ID not found.',0Dh,0Ah,'$'
+    MSG_FEE      DB 'TOTAL FEE DUE: $'
+    MSG_DONE1    DB '[OK] Checkout complete. Slot $'
+    MSG_DONE2    DB ' is now VACANT.',0Dh,0Ah,'$'
+
 .CODE
     MAIN PROC
         MOV AX, @DATA           ; AX = address of the data segment
@@ -115,7 +122,9 @@ SURCHARGE   EQU 150
     OPT_ENTRY:                  
         CALL LOG_ENTRY           ; call the entry logging procedure
         JMP MENU_LOOP
-    OPT_CHECKOUT:               ; until we build each feature
+    OPT_CHECKOUT: 
+        CALL PROCESS_EXIT
+        JMP  MENU_LOOP            
     OPT_MAP:
     OPT_SEARCH:
     OPT_SUMMARY:
@@ -461,7 +470,7 @@ SURCHARGE   EQU 150
         JNE  LE_SUV
         INC  COUNT_SEDAN
         JMP  LE_MASK
-        
+
     LE_SUV:
         INC  COUNT_SUV
 
@@ -485,5 +494,115 @@ SURCHARGE   EQU 150
         CALL PRINT_STR
         RET
     LOG_ENTRY ENDP
+
+    ;----------------------------------------------------------
+    ; PROCESS_EXIT - checkout, compute hours and fee, free the slot
+    ;----------------------------------------------------------
+    PROCESS_EXIT PROC
+        CMP  BYTE PTR OCCUPIED_SLOTS, 0
+        JNE  PX_ASK_ID
+        LEA  DX, MSG_NOCARS
+        CALL PRINT_STR
+        RET
+
+    PX_ASK_ID:
+        LEA  DX, PR_TICKET
+        MOV  BX, 1001
+        MOV  CX, 9999
+        CALL READ_RANGE
+        CALL FIND_TICKET        ; BX = slot index if found
+        JNC  PX_FOUND
+        LEA  DX, MSG_NOTFOUND
+        CALL PRINT_STR
+        RET
+
+    PX_FOUND:
+        MOV  CUR_SLOT, BL       ; save the slot, READ_RANGE uses BX
+        LEA  DX, PR_EXIT
+        MOV  BX, 0
+        MOV  CX, 23
+        CALL READ_RANGE
+        MOV  CUR_EXIT, AL
+        MOV  BL, CUR_SLOT
+        XOR  BH, BH             ; BX = slot index again
+
+        ; ---- elapsed hours ----
+        MOV  IS_OVERNIGHT, 0
+        MOV  AL, CUR_EXIT
+        XOR  AH, AH             ; AX = exit hour
+        MOV  DL, ENTRY_HOUR[BX]
+        XOR  DH, DH             ; DX = entry hour
+        CMP  AX, DX
+        JB   PX_OVERNIGHT       ; exit < entry: stayed past midnight
+        SUB  AX, DX             ; same day: exit - entry
+        JNZ  PX_HOURS_OK
+        MOV  AX, 1              ; 0 hours is charged as 1 hour
+        JMP  PX_HOURS_OK
+    PX_OVERNIGHT:
+        MOV  CX, 24
+        SUB  CX, DX             ; CX = 24 - entry
+        ADD  AX, CX             ; hours = (24 - entry) + exit
+        MOV  IS_OVERNIGHT, 1
+    PX_HOURS_OK:
+        MOV  ELAPSED_HRS, AX
+
+        ; hourly rate: HOURLY_RATES[(type - 1) * 2]
+        MOV  AL, VEH_TYPE[BX]
+        XOR  AH, AH
+        DEC  AX                 ; type 1-3 -> index 0-2
+        SHL  AX, 1              ; x2, each rate is a word
+        MOV  DI, AX
+        MOV  AX, HOURLY_RATES[DI]
+        MOV  CUR_RATE, AX
+
+        ; fees
+        MUL  ELAPSED_HRS        ; DX:AX = rate * hours
+        MOV  BASE_FEE, AX
+
+        MOV  OVER_FEE, 0
+        CMP  IS_OVERNIGHT, 1
+        JE   PX_ADD_SUR
+        CMP  ELAPSED_HRS, 8
+        JBE  PX_TOTAL           ; 8 hours or less: no surcharge
+    PX_ADD_SUR:
+        MOV  OVER_FEE, SURCHARGE
+    PX_TOTAL:
+        MOV  AX, BASE_FEE
+        ADD  AX, OVER_FEE
+        MOV  TOTAL_FEE, AX
+        ADD  TOTAL_REVENUE, AX
+
+        ; temporary output - replaced by the receipt in Step 5B
+        LEA  DX, MSG_FEE
+        CALL PRINT_STR
+        MOV  AX, TOTAL_FEE
+        CALL PRINT_NUM
+        CALL PRINT_NEWLINE
+
+        ; free the slot 
+        MOV  SI, BX
+        SHL  SI, 1
+        MOV  WORD PTR TICKET_IDS[SI], 0   ; 0 = vacant
+        MOV  BYTE PTR VEH_TYPE[BX], 0
+        MOV  BYTE PTR ENTRY_HOUR[BX], 0
+        CALL GET_PLATE_PTR
+        MOV  BYTE PTR [DI], '$'           ; empty plate
+        DEC  BYTE PTR OCCUPIED_SLOTS
+
+        MOV  CX, BX
+        MOV  AX, 1
+        SHL  AX, CL
+        NOT  AX                 ; every bit 1 except this slot's
+        AND  SLOT_MASK, AX      ; clear only this slot's bit
+
+        LEA  DX, MSG_DONE1
+        CALL PRINT_STR
+        MOV  AX, BX
+        INC  AX
+        CALL PRINT_NUM
+        LEA  DX, MSG_DONE2
+        CALL PRINT_STR
+        RET
+    PROCESS_EXIT ENDP
 
     END MAIN
