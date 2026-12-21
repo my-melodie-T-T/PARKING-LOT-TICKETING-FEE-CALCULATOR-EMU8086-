@@ -120,6 +120,17 @@ SURCHARGE   EQU 150
     S_TIMES     DB ' hrs x $'
     S_GAP       DB '   ($'
 
+    MAP_HEAD    DB '========================================================',0Dh,0Ah
+                DB '                LIVE PARKING LOT SLOT MAP',0Dh,0Ah
+                DB '========================================================',0Dh,0Ah
+                DB 'SLOT  STATUS      TICKET  PLATE         TYPE   ENTRY',0Dh,0Ah
+                DB '--------------------------------------------------------',0Dh,0Ah,'$'
+    MAP_FOOT    DB '========================================================',0Dh,0Ah,'$'
+    MAP_GAP     DB '    $'
+    MAP_OCC     DB '[OCCUPIED]  $'
+    MAP_VAC     DB '[VACANT]    ----    -----------   -----  -----',0Dh,0Ah,'$'
+
+
 .CODE
     MAIN PROC
         MOV AX, @DATA           ; AX = address of the data segment
@@ -160,6 +171,8 @@ SURCHARGE   EQU 150
         CALL PROCESS_EXIT
         JMP  MENU_LOOP            
     OPT_MAP:
+        CALL VIEW_MAP
+        JMP  MENU_LOOP
     OPT_SEARCH:
     OPT_SUMMARY:
         LEA DX, MSG_SOON
@@ -851,5 +864,87 @@ SURCHARGE   EQU 150
         CALL PRINT_STR
         RET
     PRINT_RECEIPT ENDP
+
+    ;----------------------------------------------------------
+    ; PRINT_SPACES - print CX spaces (nothing if CX = 0)
+    ;----------------------------------------------------------
+    PRINT_SPACES PROC
+        PUSH AX
+        PUSH CX
+        PUSH DX
+        CMP  CX, 0
+        JE   PS_DONE
+        MOV  AH, 02h
+        MOV  DL, ' '
+    PS_LOOP:
+        INT  21h
+        LOOP PS_LOOP
+    PS_DONE:
+        POP  DX
+        POP  CX
+        POP  AX
+        RET
+    PRINT_SPACES ENDP
+
+    ;----------------------------------------------------------
+    ; VIEW_MAP - show all 10 slots as [OCCUPIED] or [VACANT]
+    ; Column widths: SLOT 6, STATUS 12, TICKET 8, PLATE 14, TYPE 7
+    ;----------------------------------------------------------
+    VIEW_MAP PROC
+        LEA  DX, MAP_HEAD
+        CALL PRINT_STR
+        XOR  BX, BX             ; BX = slot index 0-9
+
+    VM_LOOP:
+        MOV  AL, BL
+        INC  AL
+        CALL PRINT_2DIG         ; slot number "01".."10"
+        LEA  DX, MAP_GAP
+        CALL PRINT_STR
+
+        MOV  SI, BX
+        SHL  SI, 1
+        CMP  WORD PTR TICKET_IDS[SI], 0
+        JNE  VM_OCCUPIED
+        LEA  DX, MAP_VAC        ; vacant: the whole row is fixed text
+        CALL PRINT_STR
+        JMP  VM_NEXT
+
+    VM_OCCUPIED:
+        LEA  DX, MAP_OCC
+        CALL PRINT_STR
+        MOV  AX, TICKET_IDS[SI]
+        CALL PRINT_NUM          ; always 4 digits (1001-9999)
+        LEA  DX, MAP_GAP
+        CALL PRINT_STR
+
+        CALL GET_PLATE_PTR
+        CALL PRINT_PLATE        ; CX = plate length
+        MOV  AX, 14
+        SUB  AX, CX
+        MOV  CX, AX
+        CALL PRINT_SPACES       ; pad the plate to 14 columns
+
+        MOV  AL, VEH_TYPE[BX]
+        CALL PRINT_TYPE         ; CX = name length
+        MOV  AX, 7
+        SUB  AX, CX
+        MOV  CX, AX
+        CALL PRINT_SPACES       ; pad the type to 7 columns
+
+        MOV  AL, ENTRY_HOUR[BX]
+        CALL PRINT_HOUR
+        CALL PRINT_NEWLINE
+
+    VM_NEXT:
+        INC  BX
+        CMP  BX, MAX_SLOTS
+        JAE  VM_DONE
+        JMP  VM_LOOP            ; loop is too long for a conditional jump
+    VM_DONE:
+        LEA  DX, MAP_FOOT
+        CALL PRINT_STR
+        RET
+    VIEW_MAP ENDP
 
     END MAIN
