@@ -65,6 +65,11 @@ SURCHARGE   EQU 150
     MSG_BYE     DB 0Dh,0Ah,'Thank you for using the system. Goodbye!',0Dh,0Ah,'$'
     MSG_NEWLINE DB 0Dh,0Ah,'$'
 
+    MSG_RANGE1  DB '[ERR] Invalid input. Enter a number from $'
+    MSG_RANGE2  DB ' to $'
+    MSG_DOT_NL  DB '.',0Dh,0Ah,'$'
+    PR_ENTRY    DB 'Enter Entry Hour (0-23): $'
+
 .CODE
     MAIN PROC
         MOV AX, @DATA           ; AX = address of the data segment
@@ -259,5 +264,48 @@ SURCHARGE   EQU 150
         POP  BX
         RET
     READ_NUM ENDP
+
+    ;----------------------------------------------------------
+    ; READ_RANGE - keeps asking until the user types a number
+    ; that's inside the allowed range.
+    ;
+    ; Before calling, set up:
+    ;   DX = the question to show (a '$' string)
+    ;   BX = the smallest allowed number
+    ;   CX = the biggest allowed number
+    ;
+    ; When it returns:
+    ;   AX = a number that is guaranteed to be valid
+    ;
+    ; If the input is wrong, it tells the user the allowed range
+    ; (e.g. "Enter a number from 0 to 23.") and asks again.
+    ;----------------------------------------------------------
+    READ_RANGE PROC
+    RR_ASK:
+        CALL PRINT_STR          ; show the question
+        CALL READ_NUM           ; type a number 
+        JC   RR_BAD             ; empty, letters or too big -> call (RR_BAD)
+        CMP  AX, BX             ; smaller than the minimum? if yes,
+        JB   RR_BAD             ; call (RR_BAD)
+        CMP  AX, CX             ; is it bigger than the maximum? if yes,
+        JA   RR_BAD             ; call (RR_BAD)
+        RET                     ; passed every check, hand AX back
+
+    RR_BAD:
+        PUSH DX                 ; keep the question's address safe,
+                                ; we need DX for the error message
+        LEA  DX, MSG_RANGE1     ; "[ERR] Invalid input. Enter a number from "
+        CALL PRINT_STR
+        MOV  AX, BX             ; show the minimum
+        CALL PRINT_NUM
+        LEA  DX, MSG_RANGE2     ; " to "
+        CALL PRINT_STR
+        MOV  AX, CX             ; show the maximum
+        CALL PRINT_NUM
+        LEA  DX, MSG_DOT_NL     ; "." and a new line
+        CALL PRINT_STR
+        POP  DX                 ; get the question back
+        JMP  RR_ASK             ; and ask again
+    READ_RANGE ENDP
 
     END MAIN
