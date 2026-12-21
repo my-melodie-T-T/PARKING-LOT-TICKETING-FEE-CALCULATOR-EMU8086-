@@ -168,5 +168,96 @@ SURCHARGE   EQU 150
         POP  AX
         RET
     PRINT_NUM ENDP
+    ;----------------------------------------------------------
+    ; READ_NUM - lets the user type a number and press Enter.
+    ;
+    ; Every key we get is a character, not a number, so we
+    ; build the real value ourselves, one digit at a time:
+    ;       value = value * 10 + new digit
+    ; (typing 4, 0, 0, 1 gives 4 -> 40 -> 400 -> 4001)
+    ;
+    ; When it's done:
+    ;   AX = the number the user typed
+    ;   CF = 0 if the input was okay
+    ;   CF = 1 if it was empty, had a non-digit, or was too big
+    ;          (over 65535, the most a 16-bit register can hold)
+    ;----------------------------------------------------------
+    READ_NUM PROC
+        PUSH BX                 ; save the registers we're about to use
+        PUSH CX                 ; so the caller gets them back unchanged
+        PUSH DX
+        PUSH SI
+        PUSH DI
+        XOR  BX, BX             ; BX holds the number we're building, start at 0
+        XOR  CX, CX             ; CX counts how many digits were typed
+        XOR  DI, DI             ; DI becomes 1 if anything wrong was typed
+        MOV  SI, 10             ; SI = 10, we multiply by this for each new digit
+
+    RN_NEXT_KEY:
+        MOV  AH, 01h            ; wait for a key
+        INT  21h
+        CMP  AL, 0Dh            ; did they press Enter? then we're finished
+        JE   RN_END
+        CMP  AL, 08h            ; did they press Backspace?
+        JE   RN_BACKSPACE
+        CMP  AL, '0'            ; n < 0 is not a digit
+        JB   RN_BAD
+        CMP  AL, '9'            ; n > 9 is not a digit either
+        JA   RN_BAD
+
+        SUB  AL, '0'            ; turn the character into its value ('5' -> 5)
+        XOR  AH, AH             ; clear AH
+        PUSH AX                 ; park the digit on the stack, MUL will overwrite AX and DX
+        MOV  AX, BX             ; take the number
+        MUL  SI                 ; multiply it by 10 (answer goes to DX:AX)
+        POP  DX                 ; get the digit back in DX 
+        JC   RN_BAD             ; carry set means the answer didn't fit in 16 bits
+        ADD  AX, DX             ; now add the new digit on the end
+        JC   RN_BAD             ; carry again means we passed 65535
+        MOV  BX, AX             ; save the updated number
+        INC  CX                 ; count one more digit
+        JMP  RN_NEXT_KEY        ; go get the next key
+    RN_BAD:
+        MOV  DI, 1              ; mark the input as bad, but keep reading until Enter is pressed
+        JMP  RN_NEXT_KEY        ; keep reading until Enter 
+    RN_BACKSPACE:
+        CMP  CX, 0              ; if nothing has been typed, nothing to delete
+        JE   RN_BACK_NONE
+        MOV  AX, BX             ; drop the last digit by dividing by 10
+        XOR  DX, DX            
+        DIV  SI                
+        MOV  BX, AX
+        DEC  CX                 ; one less digit now
+        MOV  DL, ' '            ; the cursor already moved back
+        MOV  AH, 02h            ; print a space to wipe the old character off the screen
+        INT  21h
+        MOV  DL, 08h            ;  move the cursor back
+        INT  21h                
+        JMP  RN_NEXT_KEY
+    RN_BACK_NONE:
+        MOV  DL, ' '            ; nothing to delete, so just push the cursor
+        MOV  AH, 02h            
+        INT  21h
+        JMP  RN_NEXT_KEY
+
+    RN_END:
+        CALL PRINT_NEWLINE      ; Enter only goes back to the start of the line, so move down
+        MOV  AX, BX             ; BX -> AX
+        CMP  CX, 0              ; no input, error
+        JE   RN_FAIL
+        CMP  DI, 0              ; unreadable input, error
+        JNE  RN_FAIL
+        CLC                     ; input is valid, so clear the carry flag (CF = 0)
+        JMP  RN_DONE
+    RN_FAIL:
+        STC                     ; something was wrong, set the carry flag
+    RN_DONE:
+        POP  DI                 ; put back the registers we saved, in reverse order
+        POP  SI                
+        POP  DX
+        POP  CX
+        POP  BX
+        RET
+    READ_NUM ENDP
 
     END MAIN
