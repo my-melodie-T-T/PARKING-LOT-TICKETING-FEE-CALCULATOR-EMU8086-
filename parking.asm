@@ -59,3 +59,59 @@ SURCHARGE   EQU 150
                 DB '[6] Exit Program',13,10
                 DB '---------------------------------------------',13,10
                 DB 'Enter Choice: $'
+
+    MSG_INVALID DB 0Dh,0Ah,'[ERR] Invalid choice. Please enter 1 to 6.',0Dh,0Ah,'$'
+    MSG_SOON    DB 0Dh,0Ah,'[INFO] This feature is not built yet.',0Dh,0Ah,'$'
+    MSG_BYE     DB 0Dh,0Ah,'Thank you for using the system. Goodbye!',0Dh,0Ah,'$'
+
+.CODE
+    MAIN PROC
+        MOV AX, @DATA           ; AX = address of the data segment
+        MOV DS, AX              ; DS -> our variables and messages
+        MOV ES, AX              ; ES = DS (needed later for copying plates)
+
+    MENU_LOOP:
+        LEA DX, MSG_MENU        ; DX = address of the menu text
+        MOV AH, 09h             ; print string until '$'
+        INT 21h
+
+        MOV AH, 01h             ; read one key -> AL
+        INT 21h
+
+        CMP AL, '1'             ; compare the key with each choice
+        JE  OPT_ENTRY
+        CMP AL, '2'
+        JE  OPT_CHECKOUT
+        CMP AL, '3'
+        JE  OPT_MAP
+        CMP AL, '4'
+        JE  OPT_SEARCH
+        CMP AL, '5'
+        JE  OPT_SUMMARY
+        CMP AL, '6'
+        JE  OPT_EXIT
+
+        LEA DX, MSG_INVALID     ; none matched, show invalid choice
+        MOV AH, 09h
+        INT 21h
+        JMP MENU_LOOP           ; loop the menu again
+
+    OPT_ENTRY:                  ; temporary: options 1-5 all land here
+    OPT_CHECKOUT:               ; until we build each feature
+    OPT_MAP:
+    OPT_SEARCH:
+    OPT_SUMMARY:
+        LEA DX, MSG_SOON
+        MOV AH, 09h
+        INT 21h
+        JMP MENU_LOOP
+
+    OPT_EXIT:
+        LEA DX, MSG_BYE
+        MOV AH, 09h
+        INT 21h
+        MOV AX, 4C00h         ; terminate program and return 0 
+        INT 21h
+    MAIN ENDP
+
+    END MAIN
