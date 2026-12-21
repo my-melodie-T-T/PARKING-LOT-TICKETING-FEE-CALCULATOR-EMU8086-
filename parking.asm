@@ -82,9 +82,43 @@ SURCHARGE   EQU 150
     PR_EXIT      DB 'Enter Exit Hour (0-23): $'
     MSG_NOCARS   DB '[ERR] No vehicles are currently parked.',0Dh,0Ah,'$'
     MSG_NOTFOUND DB '[ERR] Active Ticket ID not found.',0Dh,0Ah,'$'
-    MSG_FEE      DB 'TOTAL FEE DUE: $'
+    ; MSG_FEE      DB 'TOTAL FEE DUE: $'
     MSG_DONE1    DB '[OK] Checkout complete. Slot $'
     MSG_DONE2    DB ' is now VACANT.',0Dh,0Ah,'$'
+
+    ; vehicle line
+    VL_SLOT     DB 'Slot: $'
+    VL_PLATE    DB ' | Plate: $'
+    VL_TYPE     DB ' | Type: $'
+    VL_ENTRY    DB ' | Entry: $'
+
+    ; vehicle type names
+    T_MOTO      DB 'Moto$'
+    T_SEDAN     DB 'Sedan$'
+    T_SUV       DB 'SUV$'
+
+    ; receipt
+    RC_TOP      DB 0Dh,0Ah,'----------------------------------------',0Dh,0Ah
+                DB '            PARKING RECEIPT',0Dh,0Ah
+                DB '----------------------------------------',0Dh,0Ah,'$'
+    RC_ID       DB 'Ticket ID         : $'
+    RC_PLATE    DB 'Plate Number      : $'
+    RC_TYPE     DB 'Vehicle Type      : $'
+    RC_DUR      DB 'Duration          : $'
+    RC_BASE     DB 'Base Parking Fee  : $'
+    RC_SUR      DB 'Overnight/Ext Fee : $'
+    RC_SEP      DB '----------------------------------------',0Dh,0Ah,'$'
+    RC_TOTAL    DB 'TOTAL FEE DUE     : $'
+    RC_END      DB '========================================',0Dh,0Ah,'$'
+    S_OPEN      DB ' ($'
+    S_CLOSE     DB ')$'
+    S_RATE_HR   DB '/hr)$'
+    S_HR        DB ' hr$'
+    S_HRS       DB ' hrs$'
+    S_OVN       DB ' (Overnight)$'
+    S_TO        DB ' to $'
+    S_TIMES     DB ' hrs x $'
+    S_GAP       DB '   ($'
 
 .CODE
     MAIN PROC
@@ -518,6 +552,7 @@ SURCHARGE   EQU 150
 
     PX_FOUND:
         MOV  CUR_SLOT, BL       ; save the slot, READ_RANGE uses BX
+        CALL PRINT_VEH_LINE 
         LEA  DX, PR_EXIT
         MOV  BX, 0
         MOV  CX, 23
@@ -572,12 +607,7 @@ SURCHARGE   EQU 150
         MOV  TOTAL_FEE, AX
         ADD  TOTAL_REVENUE, AX
 
-        ; temporary output - replaced by the receipt in Step 5B
-        LEA  DX, MSG_FEE
-        CALL PRINT_STR
-        MOV  AX, TOTAL_FEE
-        CALL PRINT_NUM
-        CALL PRINT_NEWLINE
+        CALL PRINT_RECEIPT
 
         ; free the slot 
         MOV  SI, BX
@@ -604,5 +634,222 @@ SURCHARGE   EQU 150
         CALL PRINT_STR
         RET
     PROCESS_EXIT ENDP
+
+    ;----------------------------------------------------------
+    ; PRINT_2DIG - print AL (0-99) as two digits
+    ;----------------------------------------------------------
+    PRINT_2DIG PROC
+        PUSH AX
+        PUSH BX
+        PUSH DX
+        XOR  AH, AH
+        MOV  BL, 10
+        DIV  BL                 ; AL = tens, AH = ones
+        MOV  BH, AH
+        MOV  DL, AL
+        ADD  DL, '0'
+        MOV  AH, 02h
+        INT  21h
+        MOV  DL, BH
+        ADD  DL, '0'
+        INT  21h
+        POP  DX
+        POP  BX
+        POP  AX
+        RET
+    PRINT_2DIG ENDP
+
+    ;----------------------------------------------------------
+    ; PRINT_HOUR - print AL as a time
+    ;----------------------------------------------------------
+    PRINT_HOUR PROC
+        PUSH AX
+        PUSH DX
+        CALL PRINT_2DIG
+        MOV  AH, 02h
+        MOV  DL, ':'
+        INT  21h
+        MOV  DL, '0'
+        INT  21h
+        INT  21h                ; second '0'
+        POP  DX
+        POP  AX
+        RET
+    PRINT_HOUR ENDP
+
+    ;----------------------------------------------------------
+    ; PRINT_TYPE - print the name of vehicle type AL (1-3)
+    ; Out: CX = length of the name (used later for the slot map)
+    ;----------------------------------------------------------
+    PRINT_TYPE PROC
+        PUSH DX
+        CMP  AL, 1
+        JNE  PT_NOT_MOTO
+        LEA  DX, T_MOTO
+        MOV  CX, 4
+        JMP  PT_PRINT
+    PT_NOT_MOTO:
+        CMP  AL, 2
+        JNE  PT_SUV
+        LEA  DX, T_SEDAN
+        MOV  CX, 5
+        JMP  PT_PRINT
+    PT_SUV:
+        LEA  DX, T_SUV
+        MOV  CX, 3
+    PT_PRINT:
+        CALL PRINT_STR
+        POP  DX
+        RET
+    PRINT_TYPE ENDP
+
+    ;----------------------------------------------------------
+    ; PRINT_PLATE - print the plate at DI, character by character
+    ; Out: CX = number of characters printed
+    ;----------------------------------------------------------
+    PRINT_PLATE PROC
+        PUSH AX
+        PUSH DX
+        PUSH DI
+        XOR  CX, CX
+    PP_LOOP:
+        MOV  DL, [DI]
+        CMP  DL, '$'            ; end of the plate?
+        JE   PP_DONE
+        MOV  AH, 02h
+        INT  21h
+        INC  DI
+        INC  CX
+        JMP  PP_LOOP
+    PP_DONE:
+        POP  DI
+        POP  DX
+        POP  AX
+        RET
+    PRINT_PLATE ENDP
+
+    ;----------------------------------------------------------
+    ; PRINT_VEH_LINE - "Slot: 1 | Plate: ... | Type: ... | Entry: 09:00"
+    ; In: BX = slot index
+    ;----------------------------------------------------------
+    PRINT_VEH_LINE PROC
+        LEA  DX, VL_SLOT
+        CALL PRINT_STR
+        MOV  AX, BX
+        INC  AX
+        CALL PRINT_NUM
+        LEA  DX, VL_PLATE
+        CALL PRINT_STR
+        CALL GET_PLATE_PTR
+        CALL PRINT_PLATE
+        LEA  DX, VL_TYPE
+        CALL PRINT_STR
+        MOV  AL, VEH_TYPE[BX]
+        CALL PRINT_TYPE
+        LEA  DX, VL_ENTRY
+        CALL PRINT_STR
+        MOV  AL, ENTRY_HOUR[BX]
+        CALL PRINT_HOUR
+        CALL PRINT_NEWLINE
+        RET
+    PRINT_VEH_LINE ENDP
+
+    ;----------------------------------------------------------
+    ; PRINT_RECEIPT - print the receipt for the slot in CUR_SLOT
+    ;----------------------------------------------------------
+    PRINT_RECEIPT PROC
+        MOV  BL, CUR_SLOT
+        XOR  BH, BH
+        LEA  DX, RC_TOP
+        CALL PRINT_STR
+
+        LEA  DX, RC_ID
+        CALL PRINT_STR
+        MOV  SI, BX
+        SHL  SI, 1
+        MOV  AX, TICKET_IDS[SI]
+        CALL PRINT_NUM
+        CALL PRINT_NEWLINE
+
+        LEA  DX, RC_PLATE
+        CALL PRINT_STR
+        CALL GET_PLATE_PTR
+        CALL PRINT_PLATE
+        CALL PRINT_NEWLINE
+
+        LEA  DX, RC_TYPE        ; e.g. "Sedan (50/hr)"
+        CALL PRINT_STR
+        MOV  AL, VEH_TYPE[BX]
+        CALL PRINT_TYPE
+        LEA  DX, S_OPEN
+        CALL PRINT_STR
+        MOV  AX, CUR_RATE
+        CALL PRINT_NUM
+        LEA  DX, S_RATE_HR
+        CALL PRINT_STR
+        CALL PRINT_NEWLINE
+
+        LEA  DX, RC_DUR         ; e.g. "5 hrs (09:00 to 14:00)"
+        CALL PRINT_STR
+        MOV  AX, ELAPSED_HRS
+        CALL PRINT_NUM
+        LEA  DX, S_HRS
+        CMP  AX, 1
+        JNE  RC_UNIT
+        LEA  DX, S_HR           ; "1 hr", not "1 hrs"
+    RC_UNIT:
+        CALL PRINT_STR
+        CMP  IS_OVERNIGHT, 1
+        JNE  RC_SAMEDAY
+        LEA  DX, S_OVN
+        CALL PRINT_STR
+        JMP  RC_DUR_DONE
+    RC_SAMEDAY:
+        LEA  DX, S_OPEN
+        CALL PRINT_STR
+        MOV  AL, ENTRY_HOUR[BX]
+        CALL PRINT_HOUR
+        LEA  DX, S_TO
+        CALL PRINT_STR
+        MOV  AL, CUR_EXIT
+        CALL PRINT_HOUR
+        LEA  DX, S_CLOSE
+        CALL PRINT_STR
+    RC_DUR_DONE:
+        CALL PRINT_NEWLINE
+
+        LEA  DX, RC_BASE        ; e.g. "250   (5 hrs x 50)"
+        CALL PRINT_STR
+        MOV  AX, BASE_FEE
+        CALL PRINT_NUM
+        LEA  DX, S_GAP
+        CALL PRINT_STR
+        MOV  AX, ELAPSED_HRS
+        CALL PRINT_NUM
+        LEA  DX, S_TIMES
+        CALL PRINT_STR
+        MOV  AX, CUR_RATE
+        CALL PRINT_NUM
+        LEA  DX, S_CLOSE
+        CALL PRINT_STR
+        CALL PRINT_NEWLINE
+
+        LEA  DX, RC_SUR
+        CALL PRINT_STR
+        MOV  AX, OVER_FEE
+        CALL PRINT_NUM
+        CALL PRINT_NEWLINE
+
+        LEA  DX, RC_SEP
+        CALL PRINT_STR
+        LEA  DX, RC_TOTAL
+        CALL PRINT_STR
+        MOV  AX, TOTAL_FEE
+        CALL PRINT_NUM
+        CALL PRINT_NEWLINE
+        LEA  DX, RC_END
+        CALL PRINT_STR
+        RET
+    PRINT_RECEIPT ENDP
 
     END MAIN
