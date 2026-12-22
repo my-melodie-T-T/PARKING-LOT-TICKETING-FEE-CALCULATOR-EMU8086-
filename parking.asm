@@ -103,10 +103,10 @@ SURCHARGE   EQU 150
     RC_PLATE    DB 'Plate Number      : $'
     RC_TYPE     DB 'Vehicle Type      : $'
     RC_DUR      DB 'Duration          : $'
-    RC_BASE     DB 'Base Parking Fee  : $'
-    RC_SUR      DB 'Overnight/Ext Fee : $'
+    RC_BASE     DB 'Base Parking Fee  : PHP $'
+    RC_SUR      DB 'Overnight/Ext Fee : PHP $'
     RC_SEP      DB '----------------------------------------',0Dh,0Ah,'$'
-    RC_TOTAL    DB 'TOTAL FEE DUE     : $'
+    RC_TOTAL    DB 'TOTAL FEE DUE     : PHP $'
     RC_END      DB '========================================',0Dh,0Ah,'$'
     S_OPEN      DB ' ($'
     S_CLOSE     DB ')$'
@@ -115,8 +115,9 @@ SURCHARGE   EQU 150
     S_HRS       DB ' hrs$'
     S_OVN       DB ' (Overnight)$'
     S_TO        DB ' to $'
-    S_TIMES     DB ' hrs x $'
+    S_TIMES     DB ' hrs x PHP $'
     S_GAP       DB '   ($'
+    S_RATE_OPEN DB ' (PHP $'
 
     MAP_HEAD    DB 0Dh,0Ah,'========================================================',0Dh,0Ah
                 DB '                LIVE PARKING LOT SLOT MAP',0Dh,0Ah
@@ -144,7 +145,7 @@ SURCHARGE   EQU 150
     SM_SEDAN    DB '  - Sedans / Cars           : $'
     SM_SUV      DB '  - SUVs / Vans             : $'
     SM_SEP      DB '--------------------------------------------------------',0Dh,0Ah,'$'
-    SM_REV      DB 'TOTAL DAILY REVENUE         : $'
+    SM_REV      DB 'TOTAL DAILY REVENUE         : PHP $'
     SM_END      DB '========================================================',0Dh,0Ah,'$'
 
 
@@ -811,7 +812,7 @@ SURCHARGE   EQU 150
         CALL PRINT_STR
         MOV  AL, VEH_TYPE[BX]
         CALL PRINT_TYPE
-        LEA  DX, S_OPEN
+        LEA  DX, S_RATE_OPEN
         CALL PRINT_STR
         MOV  AX, CUR_RATE
         CALL PRINT_NUM
